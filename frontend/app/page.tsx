@@ -1,0 +1,267 @@
+'use client'
+
+import { useState, useRef, useEffect } from 'react'
+import { Send, Bot, User, Settings, Key, MessageSquare } from 'lucide-react'
+import ChatMessage from '@/components/ChatMessage'
+import ApiKeyModal from '@/components/ApiKeyModal'
+
+interface Message {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: Date
+}
+
+export default function Home() {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [inputMessage, setInputMessage] = useState('')
+  const [developerMessage, setDeveloperMessage] = useState('Eres un asistente de IA útil y amigable.')
+  const [isLoading, setIsLoading] = useState(false)
+  const [apiKey, setApiKey] = useState('')
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false)
+  const [model, setModel] = useState('gpt-4.1-mini')
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    scrollToBottom()
+  }, [messages])
+
+  useEffect(() => {
+    // Verificar si hay una API key guardada
+    const savedApiKey = localStorage.getItem('openai_api_key')
+    if (savedApiKey) {
+      setApiKey(savedApiKey)
+    } else {
+      setShowApiKeyModal(true)
+    }
+  }, [])
+
+  const handleSendMessage = async () => {
+    if (!inputMessage.trim() || !apiKey || isLoading) return
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: inputMessage,
+      timestamp: new Date()
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    setInputMessage('')
+    setIsLoading(true)
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          developer_message: developerMessage,
+          user_message: inputMessage,
+          model: model,
+          api_key: apiKey
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Error en la respuesta de la API')
+      }
+
+      const reader = response.body?.getReader()
+      if (!reader) throw new Error('No se pudo leer la respuesta')
+
+      let assistantMessage = ''
+      const assistantMessageId = (Date.now() + 1).toString()
+      
+      // Agregar mensaje vacío del asistente
+      setMessages(prev => [...prev, {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        timestamp: new Date()
+      }])
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        const chunk = new TextDecoder().decode(value)
+        assistantMessage += chunk
+
+        // Actualizar el mensaje del asistente con el contenido acumulado
+        setMessages(prev => prev.map(msg => 
+          msg.id === assistantMessageId 
+            ? { ...msg, content: assistantMessage }
+            : msg
+        ))
+      }
+    } catch (error) {
+      console.error('Error:', error)
+      setMessages(prev => [...prev, {
+        id: Date.now().toString(),
+        role: 'assistant',
+        content: 'Lo siento, hubo un error al procesar tu mensaje. Por favor, verifica tu API key e intenta de nuevo.',
+        timestamp: new Date()
+      }])
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      handleSendMessage()
+    }
+  }
+
+  const clearChat = () => {
+    setMessages([])
+  }
+
+  const saveApiKey = (key: string) => {
+    setApiKey(key)
+    localStorage.setItem('openai_api_key', key)
+    setShowApiKeyModal(false)
+  }
+
+  return (
+    <div className="flex flex-col h-screen max-w-4xl mx-auto bg-white dark:bg-gray-900 shadow-2xl">
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <div className="flex items-center space-x-3">
+          <div className="p-2 bg-blue-500 rounded-lg">
+            <Bot className="w-6 h-6 text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">
+              AI Engineer Challenge
+            </h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Chat con GPT-4.1-nano
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setShowApiKeyModal(true)}
+            className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+            title="Configurar API Key"
+          >
+            <Key className="w-5 h-5" />
+          </button>
+          <button
+            onClick={clearChat}
+            className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+            title="Limpiar chat"
+          >
+            <MessageSquare className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Messages Area */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-center">
+            <div className="p-4 bg-blue-100 dark:bg-blue-900 rounded-full mb-4">
+              <Bot className="w-12 h-12 text-blue-500" />
+            </div>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+              ¡Hola! 👋
+            </h2>
+            <p className="text-gray-600 dark:text-gray-400 mb-6 max-w-md">
+              Soy tu asistente de IA powered by GPT-4.1-nano. 
+              Puedes preguntarme cualquier cosa o pedirme ayuda con tareas.
+            </p>
+            <div className="flex flex-wrap gap-2 justify-center">
+              <button
+                onClick={() => setInputMessage('¿Cuál es la diferencia entre LangChain y LlamaIndex?')}
+                className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors text-sm"
+              >
+                Pregunta de ejemplo
+              </button>
+              <button
+                onClick={() => setInputMessage('Explícame qué es la programación orientada a objetos')}
+                className="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors text-sm"
+              >
+                Concepto técnico
+              </button>
+            </div>
+          </div>
+        ) : (
+          messages.map((message) => (
+            <ChatMessage key={message.id} message={message} />
+          ))
+        )}
+        {isLoading && (
+          <div className="flex items-center space-x-2 text-gray-500 dark:text-gray-400">
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
+            <span>Escribiendo...</span>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Developer Message Input */}
+      <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+        <div className="flex items-center space-x-2 mb-2">
+          <Settings className="w-4 h-4 text-gray-500" />
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Mensaje del desarrollador (instrucciones del sistema):
+          </label>
+        </div>
+        <textarea
+          value={developerMessage}
+          onChange={(e) => setDeveloperMessage(e.target.value)}
+          placeholder="Eres un asistente de IA útil y amigable..."
+          className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+          rows={2}
+        />
+      </div>
+
+      {/* Input Area */}
+      <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <div className="flex space-x-2">
+          <div className="flex-1">
+            <textarea
+              value={inputMessage}
+              onChange={(e) => setInputMessage(e.target.value)}
+              onKeyPress={handleKeyPress}
+              placeholder="Escribe tu mensaje aquí... (Enter para enviar, Shift+Enter para nueva línea)"
+              className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+              rows={3}
+              disabled={isLoading}
+            />
+          </div>
+          <button
+            onClick={handleSendMessage}
+            disabled={!inputMessage.trim() || !apiKey || isLoading}
+            className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
+          >
+            <Send className="w-5 h-5" />
+            <span>Enviar</span>
+          </button>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+          <span>Modelo: {model}</span>
+          <span>Presiona Enter para enviar</span>
+        </div>
+      </div>
+
+      {/* API Key Modal */}
+      {showApiKeyModal && (
+        <ApiKeyModal
+          onSave={saveApiKey}
+          onClose={() => setShowApiKeyModal(false)}
+          initialValue={apiKey}
+        />
+      )}
+    </div>
+  )
+}
