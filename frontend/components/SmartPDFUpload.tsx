@@ -189,7 +189,7 @@ export default function SmartPDFUpload({
               </p>
               <p className="text-green-700 dark:text-green-300 mt-1">
                 Los PDFs se procesarán como CVs y podrás hacer preguntas especializadas como:
-                "¿Quién es el mejor para desarrollo web junior?" o "Compara las habilidades de todos los candidatos"
+                &quot;¿Quién es el mejor para desarrollo web junior?&quot; o &quot;Compara las habilidades de todos los candidatos&quot;
               </p>
             </div>
           </div>
