@@ -4,14 +4,18 @@ Utiliza la librería aimakerspace para embeddings y búsqueda vectorial.
 """
 
 import os
+import sys
 import tempfile
 from typing import List, Optional, Dict, Any
 from pathlib import Path
 
+# Agregar el directorio padre al path para importar aimakerspace
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from aimakerspace.text_utils import PDFLoader, CharacterTextSplitter
 from aimakerspace.vectordatabase import VectorDatabase
 from aimakerspace.openai_utils.embedding import EmbeddingModel
-from aimakerspace.openai_utils.chatmodel import ChatModel
+from aimakerspace.openai_utils.chatmodel import ChatOpenAI
 
 
 class PDFRAGSystem:
@@ -28,7 +32,9 @@ class PDFRAGSystem:
         """
         self.api_key = api_key
         self.embedding_model = EmbeddingModel(api_key=api_key)
-        self.chat_model = ChatModel(api_key=api_key)
+        # Configurar la API key para ChatOpenAI
+        os.environ["OPENAI_API_KEY"] = api_key
+        self.chat_model = ChatOpenAI()
         self.vector_db = VectorDatabase(embedding_model=self.embedding_model)
         self.text_splitter = CharacterTextSplitter(
             chunk_size=1000,
@@ -158,10 +164,13 @@ CONTEXTO DE LOS PDFs:
 PREGUNTA DEL USUARIO: {question}"""
             
             # Generar respuesta usando el modelo de chat
-            response = await self.chat_model.agenerate_response(
-                system_prompt=system_prompt,
-                user_message=question
-            )
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": question}
+            ]
+            
+            # Usar el método run síncrono ya que no hay método async en ChatOpenAI
+            response = self.chat_model.run(messages)
             
             return {
                 "status": "success",
