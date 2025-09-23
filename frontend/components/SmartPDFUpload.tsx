@@ -48,7 +48,9 @@ export default function SmartPDFUpload({
   useEffect(() => {
     const hasCVs = cvUploadedFiles.length > 0
     const hasRegularPDFs = uploadedFiles.length > 0
-    setIsCVMode(hasCVs || (hasRegularPDFs && detectedCVs.length > 0))
+    const newCVMode = hasCVs || (hasRegularPDFs && detectedCVs.length > 0)
+    console.log(`DEBUG: CV Mode check - hasCVs: ${hasCVs}, hasRegularPDFs: ${hasRegularPDFs}, detectedCVs: ${detectedCVs.length}, newCVMode: ${newCVMode}`)
+    setIsCVMode(newCVMode)
   }, [cvUploadedFiles, uploadedFiles, detectedCVs])
 
   const detectIfCV = async (filename: string): Promise<boolean> => {
@@ -97,13 +99,17 @@ export default function SmartPDFUpload({
 
   const handleFileUpload = async (file: File) => {
     const isCV = await detectIfCV(file.name)
+    console.log(`DEBUG: File ${file.name} detected as CV: ${isCV}`)
     
     if (isCV) {
       setDetectedCVs(prev => [...prev, file.name])
+      console.log(`DEBUG: Added ${file.name} to detected CVs`)
       if (onCVUpload) {
+        console.log(`DEBUG: Calling onCVUpload for ${file.name}`)
         await onCVUpload(file)
       }
     } else {
+      console.log(`DEBUG: Calling onUpload for ${file.name}`)
       await onUpload(file)
     }
   }

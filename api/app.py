@@ -185,24 +185,29 @@ async def upload_cv(file: UploadFile = File(...), api_key: str = Form(...)):
     Endpoint para cargar un archivo CV (PDF).
     """
     try:
+        print(f"DEBUG: Uploading CV: {file.filename}")
         # Verificar que el archivo es un PDF
         if not file.filename.lower().endswith('.pdf'):
             raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF")
         
         # Leer contenido del archivo
         content = await file.read()
+        print(f"DEBUG: File size: {len(content)} bytes")
         
         # Inicializar CV RAG system si no existe
         global cv_rag_system
         if cv_rag_system is None:
+            print("DEBUG: Creating new CV RAG system")
             cv_rag_system = CVRAGSystem(api_key)
         
         # Cargar CV
         result = await cv_rag_system.upload_cv(content, file.filename)
+        print(f"DEBUG: Upload result: {result}")
         
         return result
         
     except Exception as e:
+        print(f"DEBUG: Error in upload_cv: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 # CV Indexing endpoint
@@ -212,14 +217,19 @@ async def index_cvs(api_key: str = Form(...)):
     Endpoint para indexar todos los CVs cargados y extraer perfiles de candidatos.
     """
     try:
+        print(f"DEBUG: Indexing CVs with API key: {api_key[:10]}...")
         global cv_rag_system
         if cv_rag_system is None:
+            print("DEBUG: CV RAG system is None")
             raise HTTPException(status_code=400, detail="No hay CVs cargados para indexar")
         
+        print(f"DEBUG: CV RAG system exists, uploaded files: {cv_rag_system.uploaded_cvs}")
         result = await cv_rag_system.index_cvs()
+        print(f"DEBUG: Index result: {result}")
         return result
         
     except Exception as e:
+        print(f"DEBUG: Error in index_cvs: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 # CV Query endpoint
