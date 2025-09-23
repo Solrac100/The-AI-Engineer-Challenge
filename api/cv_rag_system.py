@@ -107,7 +107,8 @@ class CVRAGSystem:
         pdf_loader.load_file()
         
         # Combinar todo el texto del CV
-        full_text = "\n".join([doc.page_content for doc in pdf_loader.documents])
+        # Los documentos ya son strings, no necesitamos acceder a page_content
+        full_text = "\n".join(pdf_loader.documents)
         
         # Prompt para extraer información estructurada
         extraction_prompt = f"""Analiza el siguiente CV y extrae la información de manera estructurada. 
