@@ -11,6 +11,9 @@ from typing import Optional, Dict, Any
 import asyncio
 
 # Import our RAG system
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from rag_system import PDFRAGSystem
 
 # Initialize FastAPI application with a title

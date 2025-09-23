@@ -7,6 +7,6 @@
       { "src": "/(.*)", "dest": "app.py" }
     ],
     "env": {
-      "PYTHONPATH": "/var/task"
+      "PYTHONPATH": "/var/task:/var/task/aimakerspace"
     }
   } 
