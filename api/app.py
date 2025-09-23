@@ -1,5 +1,5 @@
 # Import required FastAPI components for building the API
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 # Import Pydantic for data validation and settings management
@@ -7,10 +7,17 @@ from pydantic import BaseModel
 # Import OpenAI client for interacting with OpenAI's API
 from openai import OpenAI
 import os
-from typing import Optional
+from typing import Optional, Dict, Any
+import asyncio
+
+# Import our RAG system
+from rag_system import PDFRAGSystem
 
 # Initialize FastAPI application with a title
-app = FastAPI(title="OpenAI Chat API")
+app = FastAPI(title="PDF RAG Chat API")
+
+# Global RAG system instance
+rag_system: Optional[PDFRAGSystem] = None
 
 # Configure CORS (Cross-Origin Resource Sharing) middleware
 # This allows the API to be accessed from different domains/origins
@@ -29,6 +36,16 @@ class ChatRequest(BaseModel):
     user_message: str      # Message from the user
     model: Optional[str] = "gpt-4.1-mini"  # Optional model selection with default
     api_key: str          # OpenAI API key for authentication
+
+class PDFQueryRequest(BaseModel):
+    question: str
+    api_key: str
+    k: Optional[int] = 5  # Number of relevant chunks to retrieve
+
+class RAGStatusResponse(BaseModel):
+    pdfs_uploaded: int
+    is_indexed: bool
+    uploaded_files: list
 
 # Define the main chat endpoint that handles POST requests
 @app.post("/api/chat")
@@ -60,6 +77,101 @@ async def chat(request: ChatRequest):
     except Exception as e:
         # Handle any errors that occur during processing
         raise HTTPException(status_code=500, detail=str(e))
+
+# PDF Upload endpoint
+@app.post("/api/upload-pdf")
+async def upload_pdf(file: UploadFile = File(...), api_key: str = Form(...)):
+    """
+    Endpoint para cargar un archivo PDF.
+    """
+    try:
+        # Verificar que el archivo es un PDF
+        if not file.filename.lower().endswith('.pdf'):
+            raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF")
+        
+        # Leer contenido del archivo
+        content = await file.read()
+        
+        # Inicializar RAG system si no existe
+        global rag_system
+        if rag_system is None:
+            rag_system = PDFRAGSystem(api_key)
+        
+        # Cargar PDF
+        result = await rag_system.upload_pdf(content, file.filename)
+        
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# PDF Indexing endpoint
+@app.post("/api/index-pdfs")
+async def index_pdfs(api_key: str = Form(...)):
+    """
+    Endpoint para indexar todos los PDFs cargados.
+    """
+    try:
+        global rag_system
+        if rag_system is None:
+            raise HTTPException(status_code=400, detail="No hay PDFs cargados para indexar")
+        
+        result = await rag_system.index_pdfs()
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# PDF Query endpoint
+@app.post("/api/query-pdf")
+async def query_pdf(request: PDFQueryRequest):
+    """
+    Endpoint para hacer preguntas sobre los PDFs indexados.
+    """
+    try:
+        global rag_system
+        if rag_system is None:
+            raise HTTPException(status_code=400, detail="No hay PDFs cargados")
+        
+        # Actualizar API key si es necesario
+        if rag_system.api_key != request.api_key:
+            rag_system = PDFRAGSystem(request.api_key)
+        
+        result = await rag_system.query_pdf(request.question, request.k)
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# RAG Status endpoint
+@app.get("/api/rag-status")
+async def get_rag_status():
+    """
+    Endpoint para obtener el estado del sistema RAG.
+    """
+    global rag_system
+    if rag_system is None:
+        return {
+            "pdfs_uploaded": 0,
+            "is_indexed": False,
+            "uploaded_files": []
+        }
+    
+    return rag_system.get_status()
+
+# Clear RAG data endpoint
+@app.post("/api/clear-rag")
+async def clear_rag_data():
+    """
+    Endpoint para limpiar todos los datos del sistema RAG.
+    """
+    global rag_system
+    if rag_system is None:
+        return {"status": "success", "message": "No hay datos para limpiar"}
+    
+    result = rag_system.clear_data()
+    rag_system = None
+    return result
 
 # Define a health check endpoint to verify API status
 @app.get("/api/health")
