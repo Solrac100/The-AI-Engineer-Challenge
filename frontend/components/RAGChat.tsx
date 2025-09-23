@@ -17,9 +17,10 @@ interface RAGChatProps {
   isIndexed: boolean
   isCVMode?: boolean
   candidateProfiles?: Record<string, any>
+  cvUploadedFiles?: string[]
 }
 
-export default function RAGChat({ apiKey, isIndexed, isCVMode = false, candidateProfiles = {} }: RAGChatProps) {
+export default function RAGChat({ apiKey, isIndexed, isCVMode = false, candidateProfiles = {}, cvUploadedFiles = [] }: RAGChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [inputMessage, setInputMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)

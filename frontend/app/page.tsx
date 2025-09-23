@@ -250,7 +250,13 @@ export default function Home() {
 
   const handleClearRAG = async () => {
     try {
+      // Limpiar RAG normal
       const response = await fetch('/api/clear-rag', {
+        method: 'POST'
+      })
+      
+      // Limpiar CV RAG
+      const cvResponse = await fetch('/api/clear-cv-rag', {
         method: 'POST'
       })
       
@@ -259,6 +265,13 @@ export default function Home() {
         setIsIndexed(false)
         setUploadStatus('idle')
         setIndexStatus('idle')
+      }
+      
+      if (cvResponse.ok) {
+        setCvUploadedFiles([])
+        setCvIsIndexed(false)
+        setCandidateProfiles({})
+        setIsCVMode(false)
       }
     } catch (error) {
       console.error('Error clearing RAG data:', error)
@@ -284,7 +297,7 @@ export default function Home() {
         const data = await response.json()
         if (data.status === 'uploaded') {
           setUploadStatus('success')
-          await checkRAGStatus()
+          await checkRAGStatus() // Esto también actualizará el estado de CVs
         } else {
           setUploadStatus('error')
           console.error('Error uploading CV:', data.message)
@@ -364,8 +377,16 @@ export default function Home() {
               AI Engineer Challenge
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Chat con GPT-4.1-nano + RAG con PDFs
+              {isCVMode ? 'Modo Análisis de CVs' : 'Chat con GPT-4.1-nano + RAG con PDFs'}
             </p>
+            {isCVMode && (
+              <div className="mt-1 flex items-center space-x-1">
+                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                <span className="text-xs text-green-600 dark:text-green-400 font-medium">
+                  {cvUploadedFiles.length} CV{cvUploadedFiles.length !== 1 ? 's' : ''} cargado{cvUploadedFiles.length !== 1 ? 's' : ''}
+                </span>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex items-center space-x-2">
@@ -539,6 +560,7 @@ export default function Home() {
                 isIndexed={isCVMode ? cvIsIndexed : isIndexed}
                 isCVMode={isCVMode}
                 candidateProfiles={candidateProfiles}
+                cvUploadedFiles={cvUploadedFiles}
               />
             </div>
           </div>
