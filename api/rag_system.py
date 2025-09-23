@@ -31,9 +31,9 @@ class PDFRAGSystem:
             api_key: Clave API de OpenAI para embeddings y chat
         """
         self.api_key = api_key
-        self.embedding_model = EmbeddingModel(api_key=api_key)
-        # Configurar la API key para ChatOpenAI
+        # Configurar la API key para ambos modelos
         os.environ["OPENAI_API_KEY"] = api_key
+        self.embedding_model = EmbeddingModel()
         self.chat_model = ChatOpenAI()
         self.vector_db = VectorDatabase(embedding_model=self.embedding_model)
         self.text_splitter = CharacterTextSplitter(
