@@ -15,12 +15,14 @@ import sys
 import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from rag_system import PDFRAGSystem
+from cv_rag_system import CVRAGSystem
 
 # Initialize FastAPI application with a title
 app = FastAPI(title="PDF RAG Chat API")
 
-# Global RAG system instance
+# Global RAG system instances
 rag_system: Optional[PDFRAGSystem] = None
+cv_rag_system: Optional[CVRAGSystem] = None
 
 # Configure CORS (Cross-Origin Resource Sharing) middleware
 # This allows the API to be accessed from different domains/origins
@@ -174,6 +176,115 @@ async def clear_rag_data():
     
     result = rag_system.clear_data()
     rag_system = None
+    return result
+
+# CV Upload endpoint
+@app.post("/api/upload-cv")
+async def upload_cv(file: UploadFile = File(...), api_key: str = Form(...)):
+    """
+    Endpoint para cargar un archivo CV (PDF).
+    """
+    try:
+        # Verificar que el archivo es un PDF
+        if not file.filename.lower().endswith('.pdf'):
+            raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF")
+        
+        # Leer contenido del archivo
+        content = await file.read()
+        
+        # Inicializar CV RAG system si no existe
+        global cv_rag_system
+        if cv_rag_system is None:
+            cv_rag_system = CVRAGSystem(api_key)
+        
+        # Cargar CV
+        result = await cv_rag_system.upload_cv(content, file.filename)
+        
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# CV Indexing endpoint
+@app.post("/api/index-cvs")
+async def index_cvs(api_key: str = Form(...)):
+    """
+    Endpoint para indexar todos los CVs cargados y extraer perfiles de candidatos.
+    """
+    try:
+        global cv_rag_system
+        if cv_rag_system is None:
+            raise HTTPException(status_code=400, detail="No hay CVs cargados para indexar")
+        
+        result = await cv_rag_system.index_cvs()
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# CV Query endpoint
+@app.post("/api/query-cvs")
+async def query_cvs(request: PDFQueryRequest):
+    """
+    Endpoint para hacer preguntas sobre los CVs indexados.
+    """
+    try:
+        global cv_rag_system
+        if cv_rag_system is None:
+            raise HTTPException(status_code=400, detail="No hay CVs cargados")
+        
+        # Actualizar API key si es necesario
+        if cv_rag_system.api_key != request.api_key:
+            cv_rag_system = CVRAGSystem(request.api_key)
+        
+        result = await cv_rag_system.query_cvs(request.question, request.k)
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# Get candidate profiles endpoint
+@app.get("/api/candidate-profiles")
+async def get_candidate_profiles():
+    """
+    Endpoint para obtener los perfiles de todos los candidatos.
+    """
+    global cv_rag_system
+    if cv_rag_system is None:
+        return {}
+    
+    return cv_rag_system.get_candidate_profiles()
+
+# CV RAG Status endpoint
+@app.get("/api/cv-rag-status")
+async def get_cv_rag_status():
+    """
+    Endpoint para obtener el estado del sistema CV RAG.
+    """
+    global cv_rag_system
+    if cv_rag_system is None:
+        return {
+            "cvs_uploaded": 0,
+            "is_indexed": False,
+            "uploaded_files": [],
+            "candidates_count": 0,
+            "candidates": []
+        }
+    
+    return cv_rag_system.get_status()
+
+# Clear CV RAG data endpoint
+@app.post("/api/clear-cv-rag")
+async def clear_cv_rag_data():
+    """
+    Endpoint para limpiar todos los datos del sistema CV RAG.
+    """
+    global cv_rag_system
+    if cv_rag_system is None:
+        return {"status": "success", "message": "No hay datos para limpiar"}
+    
+    result = cv_rag_system.clear_data()
+    cv_rag_system = None
     return result
 
 # Define a health check endpoint to verify API status

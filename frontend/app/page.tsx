@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Send, Bot, User, Settings, Key, MessageSquare, FileText, Database } from 'lucide-react'
 import ChatMessage from '@/components/ChatMessage'
 import ApiKeyModal from '@/components/ApiKeyModal'
-import PDFUpload from '@/components/PDFUpload'
+import SmartPDFUpload from '@/components/SmartPDFUpload'
 import RAGChat from '@/components/RAGChat'
 
 interface Message {
@@ -32,6 +32,12 @@ export default function Home() {
   const [isIndexing, setIsIndexing] = useState(false)
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [indexStatus, setIndexStatus] = useState<'idle' | 'success' | 'error'>('idle')
+  
+  // CV RAG State
+  const [cvUploadedFiles, setCvUploadedFiles] = useState<string[]>([])
+  const [cvIsIndexed, setCvIsIndexed] = useState(false)
+  const [candidateProfiles, setCandidateProfiles] = useState<Record<string, any>>({})
+  const [isCVMode, setIsCVMode] = useState(false)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -56,11 +62,28 @@ export default function Home() {
 
   const checkRAGStatus = async () => {
     try {
+      // Check regular RAG status
       const response = await fetch('/api/rag-status')
       if (response.ok) {
         const data = await response.json()
         setUploadedFiles(data.uploaded_files || [])
         setIsIndexed(data.is_indexed || false)
+      }
+      
+      // Check CV RAG status
+      const cvResponse = await fetch('/api/cv-rag-status')
+      if (cvResponse.ok) {
+        const cvData = await cvResponse.json()
+        setCvUploadedFiles(cvData.uploaded_files || [])
+        setCvIsIndexed(cvData.is_indexed || false)
+        setIsCVMode(cvData.candidates_count > 0)
+      }
+      
+      // Get candidate profiles
+      const profilesResponse = await fetch('/api/candidate-profiles')
+      if (profilesResponse.ok) {
+        const profiles = await profilesResponse.json()
+        setCandidateProfiles(profiles)
       }
     } catch (error) {
       console.error('Error checking RAG status:', error)
@@ -242,6 +265,92 @@ export default function Home() {
     }
   }
 
+  // CV RAG Functions
+  const handleCVUpload = async (file: File) => {
+    setIsUploading(true)
+    setUploadStatus('idle')
+    
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('api_key', apiKey)
+      
+      const response = await fetch('/api/upload-cv', {
+        method: 'POST',
+        body: formData
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        if (data.status === 'uploaded') {
+          setUploadStatus('success')
+          await checkRAGStatus()
+        } else {
+          setUploadStatus('error')
+          console.error('Error uploading CV:', data.message)
+        }
+      } else {
+        setUploadStatus('error')
+      }
+    } catch (error) {
+      console.error('Error uploading CV:', error)
+      setUploadStatus('error')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const handleCVIndex = async () => {
+    setIsIndexing(true)
+    setIndexStatus('idle')
+    
+    try {
+      const formData = new FormData()
+      formData.append('api_key', apiKey)
+      
+      const response = await fetch('/api/index-cvs', {
+        method: 'POST',
+        body: formData
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        if (data.status === 'success') {
+          setIndexStatus('success')
+          await checkRAGStatus()
+        } else {
+          setIndexStatus('error')
+          console.error('Error indexing CVs:', data.message)
+        }
+      } else {
+        setIndexStatus('error')
+      }
+    } catch (error) {
+      console.error('Error indexing CVs:', error)
+    } finally {
+      setIsIndexing(false)
+    }
+  }
+
+  const handleCVClear = async () => {
+    try {
+      const response = await fetch('/api/clear-cv-rag', {
+        method: 'POST'
+      })
+      
+      if (response.ok) {
+        setCvUploadedFiles([])
+        setCvIsIndexed(false)
+        setCandidateProfiles({})
+        setIsCVMode(false)
+        setUploadStatus('idle')
+        setIndexStatus('idle')
+      }
+    } catch (error) {
+      console.error('Error clearing CV RAG data:', error)
+    }
+  }
+
   return (
     <div className="flex flex-col h-screen max-w-6xl mx-auto bg-white dark:bg-gray-900 shadow-2xl">
       {/* Header */}
@@ -402,9 +511,9 @@ export default function Home() {
           </div>
         ) : (
           <div className="flex h-full">
-            {/* PDF Upload Section */}
+            {/* Smart PDF Upload Section */}
             <div className="w-1/3 p-4 border-r border-gray-200 dark:border-gray-700">
-              <PDFUpload
+              <SmartPDFUpload
                 onUpload={handlePDFUpload}
                 onIndex={handleIndexPDFs}
                 onClear={handleClearRAG}
@@ -414,6 +523,12 @@ export default function Home() {
                 indexStatus={indexStatus}
                 uploadedFiles={uploadedFiles}
                 isIndexed={isIndexed}
+                onCVUpload={handleCVUpload}
+                onCVIndex={handleCVIndex}
+                onCVClear={handleCVClear}
+                cvUploadedFiles={cvUploadedFiles}
+                cvIsIndexed={cvIsIndexed}
+                candidateProfiles={candidateProfiles}
               />
             </div>
             
@@ -421,7 +536,9 @@ export default function Home() {
             <div className="flex-1 p-4">
               <RAGChat
                 apiKey={apiKey}
-                isIndexed={isIndexed}
+                isIndexed={isCVMode ? cvIsIndexed : isIndexed}
+                isCVMode={isCVMode}
+                candidateProfiles={candidateProfiles}
               />
             </div>
           </div>
