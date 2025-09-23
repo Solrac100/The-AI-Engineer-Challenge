@@ -174,8 +174,13 @@ export default function Home() {
       
       if (response.ok) {
         const data = await response.json()
-        setUploadStatus('success')
-        await checkRAGStatus()
+        if (data.status === 'uploaded') {
+          setUploadStatus('success')
+          await checkRAGStatus()
+        } else {
+          setUploadStatus('error')
+          console.error('Error uploading PDF:', data.message)
+        }
       } else {
         setUploadStatus('error')
       }
@@ -202,8 +207,13 @@ export default function Home() {
       
       if (response.ok) {
         const data = await response.json()
-        setIndexStatus('success')
-        await checkRAGStatus()
+        if (data.status === 'success') {
+          setIndexStatus('success')
+          await checkRAGStatus()
+        } else {
+          setIndexStatus('error')
+          console.error('Error indexing PDFs:', data.message)
+        }
       } else {
         setIndexStatus('error')
       }

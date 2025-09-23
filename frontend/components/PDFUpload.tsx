@@ -207,7 +207,12 @@ export default function PDFUpload({
       {indexStatus === 'error' && (
         <div className="mt-4 flex items-center space-x-2 text-red-500">
           <AlertCircle className="w-4 h-4" />
-          <span className="text-sm">Error al indexar los PDFs</span>
+          <div className="text-sm">
+            <p>Error al indexar los PDFs</p>
+            <p className="text-xs text-red-400 mt-1">
+              Verifica tu API key de OpenAI y que tengas cuota disponible
+            </p>
+          </div>
         </div>
       )}
     </div>
